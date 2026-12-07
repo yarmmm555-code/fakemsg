@@ -3,137 +3,264 @@
 
   const { registerCommand } = vendetta.commands;
   const { findByProps, findByStoreName } = vendetta.metro;
+  const { showToast } = vendetta.ui.toasts;
+  const RN = vendetta.metro.common.ReactNative;
 
   const FluxDispatcher = findByProps("dispatch", "subscribe");
   const UserStore = findByStoreName("UserStore");
   const MessageStore = findByStoreName("MessageStore");
+  const GuildMemberStore = findByStoreName("GuildMemberStore");
   const UserFetcher = findByProps("getUser", "fetchCurrentUser");
+  const ProfileFetcher = findByProps("fetchProfile");
 
-  let unregister;
+  let unregisters = [];
+  let fakes = []; // { channelId, id }
+  let counter = 0;
 
-  const fakeId = () => String(Date.now() - 1420070400000) + "000000";
+  const fakeId = () =>
+    String(Date.now() - 1420070400000) + String(100000 + (counter++ % 900000));
+
+  const getImageSize = (url) =>
+    new Promise((resolve) => {
+      const t = setTimeout(() => resolve({ width: 400, height: 300 }), 3000);
+      try {
+        RN.Image.getSize(
+          url,
+          (width, height) => {
+            clearTimeout(t);
+            resolve({ width, height });
+          },
+          () => {
+            clearTimeout(t);
+            resolve({ width: 400, height: 300 });
+          }
+        );
+      } catch (e) {
+        clearTimeout(t);
+        resolve({ width: 400, height: 300 });
+      }
+    });
+
+  const toAuthor = (u) => ({
+    id: u.id,
+    username: u.username,
+    global_name: u.globalName,
+    discriminator: u.discriminator,
+    avatar: u.avatar,
+    bot: false,
+  });
 
   const plugin = {
     onLoad() {
-      unregister = registerCommand({
-        name: "fake",
-        displayName: "fake",
-        description: "Local fake message",
-        displayDescription: "رسالة محلية بإسم شخص",
-        applicationId: "-1",
-        inputType: 1,
-        type: 1,
-        options: [
-          {
-            name: "id",
-            displayName: "id",
-            description: "User ID",
-            displayDescription: "ايدي الشخص",
-            type: 3,
-            required: true,
-          },
-          {
-            name: "msg",
-            displayName: "msg",
-            description: "Message",
-            displayDescription: "الرسالة",
-            type: 3,
-            required: true,
-          },
-          {
-            name: "reply",
-            displayName: "reply",
-            description: "Message ID to reply to",
-            displayDescription: "ايدي رسالة للرد عليها (اختياري)",
-            type: 3,
-            required: false,
-          },
-        ],
-        async execute(args, ctx) {
-          const get = (n) => args.find((a) => a.name === n)?.value;
-          const id = String(get("id") ?? "").trim();
-          const msg = String(get("msg") ?? "");
-          const replyId = get("reply") ? String(get("reply")).trim() : null;
+      // ---------- /fake ----------
+      unregisters.push(
+        registerCommand({
+          name: "fake",
+          displayName: "fake",
+          description: "Local fake message",
+          displayDescription: "رسالة محلية بإسم شخص",
+          applicationId: "-1",
+          inputType: 1,
+          type: 1,
+          options: [
+            {
+              name: "id",
+              displayName: "id",
+              description: "User ID",
+              displayDescription: "ايدي الشخص",
+              type: 3,
+              required: true,
+            },
+            {
+              name: "msg",
+              displayName: "msg",
+              description: "Message",
+              displayDescription: "الرسالة (اختياري لو فيه صورة)",
+              type: 3,
+              required: false,
+            },
+            {
+              name: "image",
+              displayName: "image",
+              description: "Direct image URL",
+              displayDescription: "رابط صورة مباشر (اختياري)",
+              type: 3,
+              required: false,
+            },
+            {
+              name: "reply",
+              displayName: "reply",
+              description: "Message ID to reply to",
+              displayDescription: "ايدي رسالة للرد عليها (اختياري)",
+              type: 3,
+              required: false,
+            },
+          ],
+          async execute(args, ctx) {
+            const get = (n) => args.find((a) => a.name === n)?.value;
+            const id = String(get("id") ?? "").trim();
+            const msg = String(get("msg") ?? "");
+            const imageUrl = get("image") ? String(get("image")).trim() : null;
+            const replyId = get("reply") ? String(get("reply")).trim() : null;
+            const channelId = ctx.channel.id;
+            const guildId = ctx.guild?.id;
 
-          let user = UserStore.getUser(id);
-          if (!user) {
-            try {
-              user = await UserFetcher.getUser(id);
-            } catch (e) {
-              return { content: "❌ ما لقيت هذا الايدي" };
+            if (!msg && !imageUrl) {
+              showToast("❌ اكتب رسالة أو حط رابط صورة");
+              return;
             }
-          }
 
-          const me = UserStore.getCurrentUser();
-          let replyData = {};
-          let mentions = [];
-
-          if (replyId) {
-            const refMsg = MessageStore.getMessage(ctx.channel.id, replyId);
-            if (refMsg) {
-              replyData = {
-                type: 19,
-                message_reference: {
-                  message_id: replyId,
-                  channel_id: ctx.channel.id,
-                  guild_id: ctx.guild?.id,
-                },
-                referenced_message: refMsg,
-              };
-
-              // لو الرسالة المردود عليها رسالتك، يطلع الشعاع الأصفر
-              if (refMsg.author?.id === me.id) {
-                mentions = [
-                  {
-                    id: me.id,
-                    username: me.username,
-                    global_name: me.globalName,
-                    discriminator: me.discriminator,
-                    avatar: me.avatar,
-                    bot: false,
-                  },
-                ];
+            // --- المستخدم ---
+            let user = UserStore.getUser(id);
+            if (!user) {
+              try {
+                user = await UserFetcher.getUser(id);
+              } catch (e) {
+                showToast("❌ ما لقيت هذا الايدي");
+                return;
               }
             }
-          }
 
-          FluxDispatcher.dispatch({
-            type: "MESSAGE_CREATE",
-            channelId: ctx.channel.id,
-            optimistic: false,
-            isPushNotification: false,
-            message: {
-              id: fakeId(),
-              type: 0,
-              content: msg,
-              channel_id: ctx.channel.id,
-              author: {
-                id: user.id,
-                username: user.username,
-                global_name: user.globalName,
-                discriminator: user.discriminator,
-                avatar: user.avatar,
-                bot: false,
+            // --- النك نيم وأفتار السيرفر ---
+            let member = null;
+            if (guildId) {
+              const m = GuildMemberStore.getMember(guildId, id);
+              if (m) {
+                member = {
+                  nick: m.nick ?? null,
+                  avatar: m.avatar ?? null,
+                  roles: m.roles ?? [],
+                  joined_at: m.joinedAt ?? null,
+                  deaf: false,
+                  mute: false,
+                };
+              } else if (ProfileFetcher?.fetchProfile) {
+                try {
+                  const p = await ProfileFetcher.fetchProfile(id, {
+                    guildId,
+                    withMutualGuilds: false,
+                  });
+                  const gm = p?.guild_member ?? p?.body?.guild_member;
+                  if (gm) {
+                    member = {
+                      nick: gm.nick ?? null,
+                      avatar: gm.avatar ?? null,
+                      roles: gm.roles ?? [],
+                      joined_at: gm.joined_at ?? null,
+                      deaf: false,
+                      mute: false,
+                    };
+                  }
+                } catch (e) {}
+              }
+            }
+
+            // --- الريبلاي والشعاع الأصفر ---
+            const me = UserStore.getCurrentUser();
+            let replyData = {};
+            let mentions = [];
+
+            if (replyId) {
+              const refMsg = MessageStore.getMessage(channelId, replyId);
+              if (refMsg) {
+                replyData = {
+                  type: 19,
+                  message_reference: {
+                    message_id: replyId,
+                    channel_id: channelId,
+                    guild_id: guildId,
+                  },
+                  referenced_message: refMsg,
+                };
+                if (refMsg.author?.id === me.id) {
+                  mentions = [toAuthor(me)];
+                }
+              }
+            }
+
+            // --- الصورة ---
+            let attachments = [];
+            if (imageUrl) {
+              const { width, height } = await getImageSize(imageUrl);
+              const filename = imageUrl.split("?")[0].split("/").pop() || "image.png";
+              attachments = [
+                {
+                  id: fakeId(),
+                  filename,
+                  size: 0,
+                  url: imageUrl,
+                  proxy_url: imageUrl,
+                  width,
+                  height,
+                  content_type: "image/png",
+                },
+              ];
+            }
+
+            const mid = fakeId();
+            fakes.push({ channelId, id: mid });
+
+            FluxDispatcher.dispatch({
+              type: "MESSAGE_CREATE",
+              channelId,
+              optimistic: false,
+              isPushNotification: false,
+              message: {
+                id: mid,
+                type: 0,
+                content: msg,
+                channel_id: channelId,
+                guild_id: guildId,
+                author: toAuthor(user),
+                ...(member ? { member } : {}),
+                attachments,
+                embeds: [],
+                mentions,
+                mention_roles: [],
+                mention_everyone: false,
+                pinned: false,
+                tts: false,
+                flags: 0,
+                components: [],
+                timestamp: new Date().toISOString(),
+                edited_timestamp: null,
+                ...replyData,
               },
-              attachments: [],
-              embeds: [],
-              mentions: mentions,
-              mention_roles: [],
-              mention_everyone: false,
-              pinned: false,
-              tts: false,
-              flags: 0,
-              components: [],
-              timestamp: new Date().toISOString(),
-              edited_timestamp: null,
-              ...replyData,
-            },
-          });
-        },
-      });
+            });
+          },
+        })
+      );
+
+      // ---------- /fakeclear ----------
+      unregisters.push(
+        registerCommand({
+          name: "fakeclear",
+          displayName: "fakeclear",
+          description: "Remove all local fake messages",
+          displayDescription: "مسح كل الرسائل الوهمية",
+          applicationId: "-1",
+          inputType: 1,
+          type: 1,
+          options: [],
+          execute() {
+            const count = fakes.length;
+            for (const f of fakes) {
+              FluxDispatcher.dispatch({
+                type: "MESSAGE_DELETE",
+                channelId: f.channelId,
+                id: f.id,
+              });
+            }
+            fakes = [];
+            showToast(`🗑️ انمسح ${count} رسالة وهمية`);
+          },
+        })
+      );
     },
+
     onUnload() {
-      if (unregister) unregister();
+      unregisters.forEach((u) => u && u());
+      unregisters = [];
     },
   };
 
