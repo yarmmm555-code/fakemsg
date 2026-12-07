@@ -10,8 +10,7 @@
 
   let unregister;
 
-  const fakeId = () =>
-    String((BigInt(Date.now()) - 1420070400000n) << 22n);
+  const fakeId = () => String(Date.now() - 1420070400000) + "000000";
 
   const plugin = {
     onLoad() {
@@ -89,7 +88,7 @@
       });
     },
     onUnload() {
-      unregister?.();
+      if (unregister) unregister();
     },
   };
 
