@@ -4,13 +4,14 @@
   const { registerCommand } = vendetta.commands;
   const { findByProps, findByStoreName } = vendetta.metro;
 
-  const MessageActions = findByProps("sendMessage", "receiveMessage");
+  const FluxDispatcher = findByProps("dispatch", "subscribe");
   const UserStore = findByStoreName("UserStore");
   const UserFetcher = findByProps("getUser", "fetchCurrentUser");
 
   let unregister;
 
-  const fakeId = () => String(Date.now() - 1420070400000) + "000000";
+  const fakeId = () =>
+    String((BigInt(Date.now()) - 1420070400000n) << 22n);
 
   const plugin = {
     onLoad() {
@@ -53,30 +54,36 @@
             }
           }
 
-          MessageActions.receiveMessage(ctx.channel.id, {
-            id: fakeId(),
-            type: 0,
-            content: msg,
-            channel_id: ctx.channel.id,
-            author: {
-              id: user.id,
-              username: user.username,
-              globalName: user.globalName,
-              discriminator: user.discriminator,
-              avatar: user.avatar,
-              bot: false,
+          FluxDispatcher.dispatch({
+            type: "MESSAGE_CREATE",
+            channelId: ctx.channel.id,
+            optimistic: false,
+            isPushNotification: false,
+            message: {
+              id: fakeId(),
+              type: 0,
+              content: msg,
+              channel_id: ctx.channel.id,
+              author: {
+                id: user.id,
+                username: user.username,
+                global_name: user.globalName,
+                discriminator: user.discriminator,
+                avatar: user.avatar,
+                bot: false,
+              },
+              attachments: [],
+              embeds: [],
+              mentions: [],
+              mention_roles: [],
+              mention_everyone: false,
+              pinned: false,
+              tts: false,
+              flags: 0,
+              components: [],
+              timestamp: new Date().toISOString(),
+              edited_timestamp: null,
             },
-            attachments: [],
-            embeds: [],
-            mentions: [],
-            mention_roles: [],
-            mention_everyone: false,
-            pinned: false,
-            tts: false,
-            flags: 0,
-            components: [],
-            timestamp: new Date().toISOString(),
-            edited_timestamp: null,
           });
         },
       });
