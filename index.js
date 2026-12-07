@@ -6,6 +6,7 @@
 
   const FluxDispatcher = findByProps("dispatch", "subscribe");
   const UserStore = findByStoreName("UserStore");
+  const MessageStore = findByStoreName("MessageStore");
   const UserFetcher = findByProps("getUser", "fetchCurrentUser");
 
   let unregister;
@@ -39,10 +40,20 @@
             type: 3,
             required: true,
           },
+          {
+            name: "reply",
+            displayName: "reply",
+            description: "Message ID to reply to",
+            displayDescription: "ايدي رسالة للرد عليها (اختياري)",
+            type: 3,
+            required: false,
+          },
         ],
         async execute(args, ctx) {
-          const id = args.find((a) => a.name === "id").value.trim();
-          const msg = args.find((a) => a.name === "msg").value;
+          const get = (n) => args.find((a) => a.name === n)?.value;
+          const id = String(get("id") ?? "").trim();
+          const msg = String(get("msg") ?? "");
+          const replyId = get("reply") ? String(get("reply")).trim() : null;
 
           let user = UserStore.getUser(id);
           if (!user) {
@@ -50,6 +61,22 @@
               user = await UserFetcher.getUser(id);
             } catch (e) {
               return { content: "❌ ما لقيت هذا الايدي" };
+            }
+          }
+
+          let replyData = {};
+          if (replyId) {
+            const refMsg = MessageStore.getMessage(ctx.channel.id, replyId);
+            if (refMsg) {
+              replyData = {
+                type: 19,
+                message_reference: {
+                  message_id: replyId,
+                  channel_id: ctx.channel.id,
+                  guild_id: ctx.guild?.id,
+                },
+                referenced_message: refMsg,
+              };
             }
           }
 
@@ -82,6 +109,7 @@
               components: [],
               timestamp: new Date().toISOString(),
               edited_timestamp: null,
+              ...replyData,
             },
           });
         },
