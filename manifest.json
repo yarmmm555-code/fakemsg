@@ -3,6 +3,6 @@
   "description": "رسالة محلية بإسم وصورة أي شخص",
   "authors": [{ "name": "me", "id": "0" }],
   "main": "index.js",
-  "hash": "3f2a9c1b7d4e5f60a8b9c0d1e2f3a4b5c6d7e8f90123456789abcdef01234567",
+  "hash": "4a1b8c2d9e3f5a60b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4",
   "vendetta": { "icon": "ic_message" }
 }
