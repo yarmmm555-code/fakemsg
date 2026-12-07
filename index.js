@@ -64,7 +64,10 @@
             }
           }
 
+          const me = UserStore.getCurrentUser();
           let replyData = {};
+          let mentions = [];
+
           if (replyId) {
             const refMsg = MessageStore.getMessage(ctx.channel.id, replyId);
             if (refMsg) {
@@ -77,6 +80,20 @@
                 },
                 referenced_message: refMsg,
               };
+
+              // لو الرسالة المردود عليها رسالتك، يطلع الشعاع الأصفر
+              if (refMsg.author?.id === me.id) {
+                mentions = [
+                  {
+                    id: me.id,
+                    username: me.username,
+                    global_name: me.globalName,
+                    discriminator: me.discriminator,
+                    avatar: me.avatar,
+                    bot: false,
+                  },
+                ];
+              }
             }
           }
 
@@ -100,7 +117,7 @@
               },
               attachments: [],
               embeds: [],
-              mentions: [],
+              mentions: mentions,
               mention_roles: [],
               mention_everyone: false,
               pinned: false,
